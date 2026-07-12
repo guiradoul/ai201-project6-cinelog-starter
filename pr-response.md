@@ -3,6 +3,8 @@
 ## AI Usage
 <!-- Fill in at the end — how you used AI tools during this project -->
 
+**Comment 5 (sort order):** I used Claude (Claude Code) to pressure-test my thinking on the watchlist sort-order decision before writing my reply to the maintainer. I asked it to lay out the arguments for and against date-added vs. alphabetical and to critique the maintainer's stated reasoning ("most users want to see what they added recently"). Two things changed as a result: (1) I had been leaning on "recency is what users want" as the reason to switch, but the exchange convinced me the stronger and more honest justification is **consistency** with `get_collection()`, so I reframed my argument around that instead; and (2) it surfaced the "backlog graveyard" failure mode of newest-first, which I hadn't articulated — that pushed me to propose an optional `?sort=` param as a follow-up rather than treating the default as the complete answer. The final position and wording are my own; AI was used to broaden the option space and stress-test the reasoning, not to pick the answer.
+
 ## Comment 1 — Rename
 **What I did:** Renamed `save_to_watchlist()` → `add_to_watchlist()` in `services/watchlist_service.py` to follow the project's `verb_to_noun` convention (matches `add_to_collection()`). Updated the function's docstring summary ("Save a film" → "Add a film") and the one call site in `routes/watchlist/watchlist.py` — both the `import` statement and the invocation inside `add_film()`.
 **How I verified:** Ran a project-wide search (`grep -rn "save_to_watchlist" --include="*.py"`) which now returns zero matches; `grep -rn "add_to_watchlist"` confirms exactly three references — the definition plus the import and call in the route. No other module referenced the old name.
