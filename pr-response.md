@@ -12,8 +12,8 @@
 **How I verified:** Wrote and ran an end-to-end script against an in-memory app: the first add succeeds; a second add of the same film raises `AlreadyInWatchlistError` and leaves exactly one row in the table. Exercised the HTTP layer with Flask's test client — first `POST /watchlist/<user>/add` → **201**, duplicate → **409** with the error message, and a nonexistent `film_id` → **404**. All three matched the collection endpoint's behavior.
 
 ## Comment 3 — Missing test
-**What I did:**
-**How I verified:**
+**What I did:** Created `tests/test_watchlist.py`, mirroring the fixtures (`app`, `sample_user`, `sample_film`) and assertion style of `tests/test_collection.py`. The specifically-requested equivalent of `test_add_to_collection_nonexistent_film_raises` is `test_add_to_watchlist_nonexistent_film_raises` — it calls `add_to_watchlist()` with a `film_id` that isn't in the DB and asserts `FilmNotFoundError` is raised (via `pytest.raises`), same structure as the collection test. Per the "Tests" section of CONTRIBUTING (happy path + duplicate/conflict + nonexistent ID required for a new service function), I also added `test_add_to_watchlist_creates_entry` (happy path) and `test_add_to_watchlist_duplicate_raises` (covers the Comment 2 dedup).
+**How I verified:** The sandbox's `pytest` package has been stripped to bytecode only (no source), so `pytest` can't be invoked here. I verified the tests behaviorally instead: ran a script that reproduces each test's exact setup and assertions against an in-memory app — all three scenarios pass, including the nonexistent-film case (a UUID that isn't present resolves to `None` and raises `FilmNotFoundError`). Once run under a working `pytest`, the file follows the established collection-test pattern and should pass as-is.
 
 ## Comment 4 — Default visibility
 **My position:**
