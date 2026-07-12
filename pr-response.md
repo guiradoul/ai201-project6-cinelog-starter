@@ -41,4 +41,44 @@ The decision also rests on an **asymmetry of harm**. If the default is wrong in 
 **How I verified no conflict remains:** (1) `grep -rn "<<<<<<<|=======|>>>>>>>"` across `models.py`, `services/watchlist_service.py`, and `routes/watchlist/watchlist.py` returns nothing — no leftover conflict markers. (2) `grep` for integer film-id references (`Integer`, `<int>`, `(int)`, `pre-refactor`) in the watchlist code shows only the legitimately-integer `year` and `rating` columns; both `film_id` foreign keys are now `db.String(36)`. (3) `git log --merges main..feature/watchlist` returns **0** — the branch history is linear with no merge commits — and `git merge-base feature/watchlist main` equals main's tip (`bbe206c`), confirming the branch now sits directly on current `main`. (4) The full test suite (`pytest tests/`, 7 tests) passed against the pre-rebase code; the rebase only changed the film-id column *type*, and the tests build films via the model's own default IDs, so they remain valid — a post-rebase re-run is pending `pytest` being reinstallable in this sandbox (its package keeps getting stripped to bytecode here).
 
 ## PR Description
-<!-- Written at the end — feature overview, design decisions, manual testing steps -->
+
+### What this feature does
+Adds a **watchlist** to CineLog — a list of films a user intends to watch later, distinct from the collection of films they've already logged. It introduces a `WatchlistEntry` model and two endpoints: `GET /watchlist/<user_id>` to view a user's watchlist, and `POST /watchlist/<user_id>/add` to add a film to it. A user can't have the same film on their watchlist twice.
+
+### Design decisions
+- **Visibility defaults to private (`public=False`).** A watchlist signals personal intent, so sharing is opt-in rather than a silent default. Full reasoning and the tradeoff (weaker social discovery) are under Comment 4 above.
+- **Sorted newest-first (`date_added` descending).** This matches `get_collection()` so the two sibling endpoints behave consistently; the reasoning and my engagement with the maintainer's argument are under Comment 5. An optional `?sort=` query param (mirroring `/films/`'s `?genre=`/`?year=`) is proposed as a fast-follow, not included here to keep the PR focused.
+- **Deduplication mirrors the collection service.** `add_to_watchlist()` raises `AlreadyInWatchlistError` if the film is already present, backed by a DB-level `unique_user_film_watchlist` constraint; the route returns **409**. Adding a film that doesn't exist reuses the collection service's `FilmNotFoundError` and returns **404**.
+- **Film IDs are UUIDs.** The branch was rebased onto the post-refactor `main`, and `WatchlistEntry.film_id` was migrated from integer to `String(36)` (see Comment 6).
+
+### How to manually test end to end
+1. Install and start the app (creates `cinelog.db`):
+   ```bash
+   pip install -r requirements.txt
+   python app.py
+   ```
+2. There's no admin endpoint for creating users/films, so create one of each in a shell to test against:
+   ```bash
+   python -c "from app import create_app, db; from models import User, Film; \
+   app=create_app(); ctx=app.app_context(); ctx.push(); \
+   u=User(username='ada', email='ada@example.com'); f=Film(title='Arrival', year=2016); \
+   db.session.add_all([u,f]); db.session.commit(); print('USER', u.id); print('FILM', f.id)"
+   ```
+3. Exercise the endpoints (substitute the printed IDs):
+   ```bash
+   # add a film -> 201, returns the entry with "public": false
+   curl -sX POST localhost:5000/watchlist/<USER_ID>/add \
+     -H 'Content-Type: application/json' -d '{"film_id":"<FILM_ID>"}'
+
+   # view the watchlist -> newest-added first
+   curl -s localhost:5000/watchlist/<USER_ID>
+
+   # add the same film again -> 409 Conflict (dedup)
+   curl -sX POST localhost:5000/watchlist/<USER_ID>/add \
+     -H 'Content-Type: application/json' -d '{"film_id":"<FILM_ID>"}'
+
+   # add a nonexistent film -> 404 Not Found
+   curl -sX POST localhost:5000/watchlist/<USER_ID>/add \
+     -H 'Content-Type: application/json' -d '{"film_id":"00000000-0000-0000-0000-000000000000"}'
+   ```
+4. Run the automated tests: `pytest tests/` (7 tests: 4 collection + 3 watchlist).
